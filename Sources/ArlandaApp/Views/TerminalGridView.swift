@@ -50,31 +50,14 @@ struct TerminalGridView: View {
                             isFocused: store.focusedSessionID == item.session.id && store.expandedSessionID == nil,
                             isExpandedOverlay: false,
                             isHostedInOverlayElsewhere: store.expandedSessionID == item.session.id,
+                            isDraggable: true,
+                            onDragStart: { draggedSessionID = item.session.id },
                             onFocus: { store.focusTerminal(id: item.session.id) },
                             onToggleExpand: { store.toggleExpand(id: item.session.id) },
                             onClose: { store.closeTerminal(id: item.session.id) }
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .opacity(draggedSessionID == item.session.id ? 0.65 : 1.0)
-                        .draggable(item.session.id) {
-                            HStack(spacing: 6) {
-                                StatusDot(status: item.session.effectiveStatus)
-                                Text(item.session.title)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(ShadcnTheme.foreground)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(ShadcnTheme.card)
-                            .clipShape(RoundedRectangle(cornerRadius: ShadcnTheme.radiusSm, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: ShadcnTheme.radiusSm, style: .continuous)
-                                    .strokeBorder(ShadcnTheme.border, lineWidth: 1)
-                            )
-                            .onAppear {
-                                draggedSessionID = item.session.id
-                            }
-                        }
                         .dropDestination(for: String.self) { droppedIDs, _ in
                             defer { draggedSessionID = nil }
                             guard let sourceID = droppedIDs.first else { return false }

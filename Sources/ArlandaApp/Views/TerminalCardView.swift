@@ -8,6 +8,8 @@ struct TerminalCardView: View {
     let isFocused: Bool
     let isExpandedOverlay: Bool
     let isHostedInOverlayElsewhere: Bool
+    var isDraggable: Bool = false
+    var onDragStart: (() -> Void)? = nil
 
     let onFocus: () -> Void
     let onToggleExpand: () -> Void
@@ -131,8 +133,32 @@ struct TerminalCardView: View {
         .padding(.horizontal, 9)
         .frame(height: 32)
         .background(headerBackground)
+        .contentShape(Rectangle())
+        .cardHeaderDraggable(enabled: isDraggable, payload: session.id) {
+            dragPreview
+        }
         .onHover { hovering in
             isHeaderHovered = hovering
+        }
+    }
+
+    private var dragPreview: some View {
+        HStack(spacing: 6) {
+            StatusDot(status: session.effectiveStatus)
+            Text(session.title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(ShadcnTheme.foreground)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(ShadcnTheme.card)
+        .clipShape(RoundedRectangle(cornerRadius: ShadcnTheme.radiusSm, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: ShadcnTheme.radiusSm, style: .continuous)
+                .strokeBorder(ShadcnTheme.border, lineWidth: 1)
+        )
+        .onAppear {
+            onDragStart?()
         }
     }
 
@@ -225,5 +251,20 @@ struct TerminalCardView: View {
             return ShadcnTheme.amberRing.opacity(0.22)
         }
         return Color.black.opacity(0.06)
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func cardHeaderDraggable<Preview: View>(
+        enabled: Bool,
+        payload: String,
+        @ViewBuilder preview: () -> Preview
+    ) -> some View {
+        if enabled {
+            self.draggable(payload, preview: preview)
+        } else {
+            self
+        }
     }
 }

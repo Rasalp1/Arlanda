@@ -3,8 +3,27 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
-APP_DIR="$DIST_DIR/Arlanda.app"
-CONTENTS_DIR="$APP_DIR/Contents"
+INSTALLED_APP="/Applications/Arlanda.app"
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+
+# Install directly into /Applications/Arlanda.app when it already exists (or --install is passed)
+# so LaunchServices never registers a duplicate dist/Arlanda.app that spawns a second Dock icon.
+INSTALL_TO_APPS=false
+if [ -d "$INSTALLED_APP" ]; then
+    INSTALL_TO_APPS=true
+fi
+for arg in "$@"; do
+    case "$arg" in
+        --install) INSTALL_TO_APPS=true ;;
+        --dist-only) INSTALL_TO_APPS=false ;;
+    esac
+done
+
+STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/arlanda-bundle.XXXXXX")"
+trap 'rm -rf "$STAGE_DIR"' EXIT
+
+STAGE_APP="$STAGE_DIR/Arlanda.app"
+CONTENTS_DIR="$STAGE_APP/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
@@ -21,8 +40,7 @@ if [ ! -f "$ROOT_DIR/Resources/AppIcon.icns" ]; then
 fi
 
 echo "Creating Arlanda.app bundle..."
-rm -rf "$APP_DIR"
-mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
+mkdir -p "$DIST_DIR" "$MACOS_DIR" "$RESOURCES_DIR"
 
 cp "$BIN_DIR/Arlanda" "$MACOS_DIR/Arlanda"
 cp "$BIN_DIR/arlanda-cli" "$DIST_DIR/arlanda"
@@ -68,8 +86,26 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 </plist>
 EOF
 
+if [ "$INSTALL_TO_APPS" = true ]; then
+    APP_DIR="$INSTALLED_APP"
+    echo "Syncing in-place to $APP_DIR..."
+    mkdir -p "$APP_DIR"
+    # Sync in-place so the /Applications/Arlanda.app inode is preserved and Dock bookmarks stay valid.
+    rsync -a --delete "$STAGE_APP/" "$APP_DIR/"
+
+    # Remove any duplicate dist/Arlanda.app and unregister it from LaunchServices.
+    if [ -d "$DIST_DIR/Arlanda.app" ]; then
+        "$LSREGISTER" -u "$DIST_DIR/Arlanda.app" 2>/dev/null || true
+        rm -rf "$DIST_DIR/Arlanda.app"
+    fi
+else
+    APP_DIR="$DIST_DIR/Arlanda.app"
+    mkdir -p "$APP_DIR"
+    rsync -a --delete "$STAGE_APP/" "$APP_DIR/"
+fi
+
 # Set Finder custom icon flag (matches Manageur / Skiller / Workflow transparent silhouette)
-if [ -f "$RESOURCES_DIR/AppIcon.icns" ]; then
+if [ -f "$APP_DIR/Contents/Resources/AppIcon.icns" ]; then
     swift -e "
 import Cocoa
 let appPath = \"$APP_DIR\"
@@ -79,6 +115,9 @@ if let img = NSImage(contentsOfFile: icnsPath) {
 }
 "
 fi
+
+# Ensure LaunchServices points cleanly to the active bundle
+"$LSREGISTER" -f "$APP_DIR" 2>/dev/null || true
 
 echo "Done!"
 echo "  App bundle: $APP_DIR"
