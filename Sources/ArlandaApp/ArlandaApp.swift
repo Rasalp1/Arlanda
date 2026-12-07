@@ -257,6 +257,11 @@ struct ArlandaApp: App {
                     store.closeFocusedTerminal()
                 }
                 .keyboardShortcut("w", modifiers: [.command])
+
+                Button("Clear Non-Running Terminals") {
+                    store.closeNonRunningTerminals()
+                }
+                .disabled(store.nonRunningSessionCount == 0)
             }
 
             CommandMenu("View") {

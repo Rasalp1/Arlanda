@@ -172,6 +172,9 @@ final class TerminalStore: ObservableObject {
         session.onStateChanged = { [weak self] in
             self?.scheduleWorkspaceSave()
         }
+        session.onRunningStateChanged = { [weak self] in
+            self?.objectWillChange.send()
+        }
     }
 
     func startIPCServer() {
@@ -229,6 +232,52 @@ final class TerminalStore: ObservableObject {
         } else {
             return spawnTerminal(cwd: FileManager.default.homeDirectoryForCurrentUser.path)
         }
+    }
+
+    static let pullRepoCommand = "git checkout main && git pull"
+
+    @discardableResult
+    func pullAllRepos(presets: [TerminalPreset] = TerminalPreset.repositories) -> [TerminalSession] {
+        var spawned: [TerminalSession] = []
+        for preset in presets {
+            guard let path = preset.path else { continue }
+            let session = spawnTerminal(
+                title: preset.name,
+                cwd: path,
+                command: Self.pullRepoCommand,
+                reuseEmptyStartupSession: true
+            )
+            spawned.append(session)
+        }
+        return spawned
+    }
+
+    var nonRunningSessionCount: Int {
+        sessions.filter { !$0.isRunning }.count
+    }
+
+    func closeNonRunningTerminals() {
+        let stopped = sessions.filter { !$0.isRunning }
+        guard !stopped.isEmpty else { return }
+
+        let stoppedIDs = Set(stopped.map(\.id))
+        for session in stopped {
+            session.terminate()
+        }
+        sessions.removeAll { stoppedIDs.contains($0.id) }
+
+        if let expandedID = expandedSessionID, stoppedIDs.contains(expandedID) {
+            expandedSessionID = nil
+        }
+
+        if let focusedID = focusedSessionID, stoppedIDs.contains(focusedID) {
+            if let first = sessions.first {
+                focusTerminal(id: first.id)
+            } else {
+                focusedSessionID = nil
+            }
+        }
+        scheduleWorkspaceSave()
     }
 
     func closeTerminal(id: String) {

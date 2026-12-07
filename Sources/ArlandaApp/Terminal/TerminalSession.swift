@@ -51,6 +51,7 @@ final class TerminalSession: ObservableObject, Identifiable {
     var onFocusRequested: ((String) -> Void)?
     var isFocusedProvider: (() -> Bool)?
     var onStateChanged: (() -> Void)?
+    var onRunningStateChanged: (() -> Void)?
 
     init(
         id: String = String(UUID().uuidString.prefix(8)).lowercased(),
@@ -110,7 +111,11 @@ final class TerminalSession: ObservableObject, Identifiable {
     func startProcess(resumableAgent: PersistedAgentSession? = nil) {
         cancelIdleTimer()
         exitCode = nil
+        let wasRunning = isRunning
         isRunning = true
+        if !wasRunning {
+            onRunningStateChanged?()
+        }
 
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
         let shellName = (shell as NSString).lastPathComponent
@@ -353,6 +358,7 @@ final class TerminalSession: ObservableObject, Identifiable {
         }
 
         heuristicStatus = (code == 0) ? .done : .error
+        onRunningStateChanged?()
     }
 
     var displayPath: String {

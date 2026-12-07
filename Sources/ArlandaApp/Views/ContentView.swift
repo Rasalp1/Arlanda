@@ -105,6 +105,24 @@ struct ContentView: View {
             ShadcnSeparator(vertical: true)
                 .frame(height: 16)
 
+            // Clear Non-Running Terminals
+            ShadcnButton(
+                variant: nonRunningCount > 0 ? .outline : .ghost,
+                size: .sm
+            ) {
+                store.closeNonRunningTerminals()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "xmark.circle")
+                        .font(.system(size: 11.5))
+                    Text(nonRunningCount > 0 ? "Clear (\(nonRunningCount))" : "Clear")
+                }
+            }
+            .disabled(nonRunningCount == 0)
+            .opacity(nonRunningCount == 0 ? 0.45 : 1.0)
+            .help("Close all non-running terminals")
+            .onHover { setHeaderControlHover("clear", hovering: $0) }
+
             // Spawn Controls
             HStack(spacing: 4) {
                 ShadcnMenuButton(variant: .primary, size: .sm) {
@@ -217,6 +235,14 @@ struct ContentView: View {
 
         if !TerminalPreset.repositories.isEmpty {
             Divider()
+
+            Button {
+                store.pullAllRepos()
+            } label: {
+                Label("Pull all repos", systemImage: "arrow.down.circle")
+            }
+
+            Divider()
         }
 
         Button {
@@ -230,6 +256,10 @@ struct ContentView: View {
 
     private var waitingCount: Int {
         store.sessions.filter { $0.effectiveStatus == .waiting }.count
+    }
+
+    private var nonRunningCount: Int {
+        store.nonRunningSessionCount
     }
 
     private func focusNextWaiting() {
